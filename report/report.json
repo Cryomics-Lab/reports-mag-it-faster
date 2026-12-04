@@ -16,7 +16,7 @@
     "reviewed_by": [],
     "reviewed": null
   },
-  "code": null,
+  "code": "https://github.com/Cryomics-Lab/reports-mag-it-faster/tree/cf00b50",
   "data": [
     {"label": "Preprint (Zenodo)", "url": "https://doi.org/10.5281/zenodo.23899212"},
     {"label": "Flye fork", "url": "https://github.com/rec3141/Flye/tree/15c9eb53"},
