@@ -13,7 +13,6 @@
 <meta property="og:description" content="Co-assembling 101 GB of freshwater nanopore reads exposed 17 issues in eight published tools that their test data never reached. With the fixes, the Flye path from reads to refined bins took 12.2 h instead of 51.0 h, with the same bins; on a 3.79 GB subset the two builds were within 11%. This report summarises the preprint: where the time went, how the issues arose and what to check.">
 <meta property="og:url" content="https://cryomics.org/reports/mag-it-faster/">
 <meta property="og:image" content="https://cryomics.org/reports/mag-it-faster/img/thumb.png">
-<meta name="robots" content="noindex">
 <link rel="stylesheet" href="/assets/css/style.css?v=20261204d">
 <link rel="stylesheet" href="/assets/css/report.css?v=20261204d">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
@@ -52,10 +51,10 @@
 <main>
 <!-- r:title -->
 <header class="r-head">
-<p class="eyebrow"><a href="/reports/">Reports</a><span class="r-status draft">draft</span></p>
+<p class="eyebrow"><a href="/reports/">Reports</a></p>
 <h1>Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12</h1>
 <p class="r-dek">A short account of our preprint “MAG It Faster”: where the time went, why well-made research code slows down at scale, and what to check in your own pipeline.</p>
-<div class="r-byline"><div><h4>Authors</h4><p><a href="https://cryomics.org/people.html">R. Eric Collins</a></p></div><div><h4>Affiliations</h4><p>Cryomics Lab, University of Manitoba</p></div><div><h4>Published</h4><p>unpublished draft</p></div><div><h4>Code &amp; data</h4><p><a href="https://github.com/Cryomics-Lab/reports-mag-it-faster/tree/cf00b50">Code</a><br><a href="https://doi.org/10.5281/zenodo.23899212">Preprint (Zenodo)</a><br><a href="https://github.com/rec3141/Flye/tree/15c9eb53">Flye fork</a><br><a href="https://github.com/rec3141/metaMDBG/tree/eb769212">metaMDBG fork</a><br><a href="https://github.com/rec3141/LorBin/tree/907d423">LorBin fork</a><br><a href="https://github.com/rec3141/danaSeq/tree/684da74">danaSeq pipeline</a></p></div></div>
+<div class="r-byline"><div><h4>Authors</h4><p><a href="https://cryomics.org/people.html">R. Eric Collins</a></p></div><div><h4>Affiliations</h4><p>Cryomics Lab, University of Manitoba</p></div><div><h4>Published</h4><p>2026-12-04</p></div><div><h4>Code &amp; data</h4><p><a href="https://github.com/Cryomics-Lab/reports-mag-it-faster/tree/cf00b50">Code</a><br><a href="https://doi.org/10.5281/zenodo.23899212">Preprint (Zenodo)</a><br><a href="https://github.com/rec3141/Flye/tree/15c9eb53">Flye fork</a><br><a href="https://github.com/rec3141/metaMDBG/tree/eb769212">metaMDBG fork</a><br><a href="https://github.com/rec3141/LorBin/tree/907d423">LorBin fork</a><br><a href="https://github.com/rec3141/danaSeq/tree/684da74">danaSeq pipeline</a></p></div></div>
 <p class="r-ai"><strong>How this was made.</strong> Claude Fable 5.2 condensed the preprint into this report and drew the figures from its tables. For the work described, Claude (in Claude Code) wrote the patches, tests, benchmark scripts and upstream reports, and drafted the preprint, under the author&#x27;s direction and review. Reviewed for accuracy by R. Eric Collins (2026-12-04).</p>
 </header>
 <!-- /r:title -->

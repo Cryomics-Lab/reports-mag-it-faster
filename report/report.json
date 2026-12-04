@@ -3,8 +3,8 @@
   "title": "Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12",
   "dek": "A short account of our preprint “MAG It Faster”: where the time went, why well-made research code slows down at scale, and what to check in your own pipeline.",
   "summary": "Co-assembling 101 GB of freshwater nanopore reads exposed 17 issues in eight published tools that their test data never reached. With the fixes, the Flye path from reads to refined bins took 12.2 h instead of 51.0 h, with the same bins; on a 3.79 GB subset the two builds were within 11%. This report summarises the preprint: where the time went, how the issues arose and what to check.",
-  "status": "draft",
-  "published": null,
+  "status": "published",
+  "published": "2026-12-04",
   "updated": null,
   "authors": [
     {"name": "R. Eric Collins", "url": "https://cryomics.org/people.html", "affil": [1]}
