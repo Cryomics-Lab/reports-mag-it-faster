@@ -1,0 +1,3 @@
+dataset,label,input,pre,post,unit,source
+fw100,Full dataset,"101 GB, 105 samples",51.0,12.2,h,preprint section 3.2
+fwmini,Small subset,"3.79 GB, 8 samples",48.5,43.7,min,preprint Table S1

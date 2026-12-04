@@ -1,0 +1,9 @@
+gluepoints,build,minutes,bound,measured,source
+138476,pre,0.63,,benchmark,preprint Table S1 (small subset)
+138476,post,0.02,lt,benchmark,preprint Table S1 (small subset)
+4338192,pre,1295.8,,benchmark,preprint Table 3 (full dataset)
+4390652,post,0.15,,benchmark,preprint Table 3 (full dataset)
+578000,pre,12.5,,pull request,preprint Table 1 (F1)
+578000,post,0.03,,pull request,preprint Table 1 (F1)
+8700000,pre,1020,gt,pull request,preprint Table 1 (F1; run stopped)
+8700000,post,0.33,,pull request,preprint Table 1 (F1)

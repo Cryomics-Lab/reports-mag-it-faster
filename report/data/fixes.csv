@@ -1,0 +1,18 @@
+id,tool,issue,causes,upstream,status,outcome,effect,evidence
+F1,Flye,Pair hash combines two node pointers with XOR; edge initialisation becomes quadratic,scale|technique,#794/#795,dormant,waiting,speed,"12.5 → 0.03 min (578k gluepoints); >1,020 (stopped) → 0.33 min (8.7M)"
+F2,Flye,Looped-edge set copied for every superbubble candidate,scale|technique,#796/#797,dormant,waiting,speed,196.9 → 0.65 min
+F3,Flye,All paths scanned for every heterozygous loop,scale,#798/#799,dormant,waiting,speed,4.73 min × 11 passes
+F4,Flye,Repeat stage iterates containers keyed by pointer,silent|technique,#801,dormant,waiting,reproducibility,stock runs differ in 57/20 edges; patched runs byte-identical
+F5,Flye,"Contained-disjointig, tip and chimera decisions depend on order",silent,#802–#804,dormant,waiting,correctness,+2.0–2.7% time
+F6,Flye,"Vendored samtools 1.9 on 4 threads, with a second pass to index",contracts|cost,#805/#806,dormant,waiting,speed,58–70 → 3.5–3.8 min (50 GB BAM)
+F7,Flye,One samtools view call per region,scale|cost,#807/#808,dormant,waiting,speed,16.9 → 0.03 min; polishing −18%
+M1,metaMDBG,Global critical section in read alignment for the graph step,scale|cost,#46/#45,no response,waiting,speed,409.5 → 35.8 min
+M2,metaMDBG,Serial base-space contig build and gzip,cost,#47,no response,waiting,speed,60.0 → 1.87 min
+L1,LorBin,Every candidate rescored on every extraction pass,scale|technique,#9/#10,dormant,waiting,speed,"~90 → ~1.5 min, identical labels; >1,980 min at full scale"
+L2,LorBin,The bin command accepts --cuda but never passes it to VAE training,contracts|failure,#7,dormant,waiting,correctness,—
+C1,CheckM,"except (IOError, e): raises NameError inside the handler",failure|contracts|seams,—,not reported,unreported,correctness,"empty COMEBin results; 4,582 / 4,953 bins on rerun"
+I1,IslandPath-DIMOB,GenBank-only input; BioPerl reorganisation stopped installs,seams|contracts,#23,no response,waiting,speed and correctness,cannot run on these assemblies
+W1,Whokaryote,GFF parsed by position; Prodigal-only headers; pickled models,contracts|seams,#13,dormant,waiting,correctness,no classifications until fixed
+B2,Bakta,A crash in the optional AMRFinderPlus step is fatal,failure|seams,#429,ignored (project active),waiting,correctness,—
+B3,Bakta,An assert on PILER-CR output crashes the run,failure,#433,merged and released,released,correctness,—
+N1,inStrain,Biopython 1.78 removed an imported module,contracts,#221,merged and released,released,correctness,open since 2020 (#27)

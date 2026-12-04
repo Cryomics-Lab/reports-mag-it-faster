@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- r:head -->
+<title>Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12 — Cryomics Lab</title>
+<meta name="description" content="Co-assembling 101 GB of freshwater nanopore reads exposed 17 issues in eight published tools that their test data never reached. With the fixes, the Flye path from reads to refined bins took 12.2 h instead of 51.0 h, with the same bins; on a 3.79 GB subset the two builds were within 11%. This report summarises the preprint: where the time went, how the issues arose and what to check.">
+<link rel="canonical" href="https://cryomics.org/reports/mag-it-faster/">
+<meta name="author" content="R. Eric Collins">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12">
+<meta property="og:description" content="Co-assembling 101 GB of freshwater nanopore reads exposed 17 issues in eight published tools that their test data never reached. With the fixes, the Flye path from reads to refined bins took 12.2 h instead of 51.0 h, with the same bins; on a 3.79 GB subset the two builds were within 11%. This report summarises the preprint: where the time went, how the issues arose and what to check.">
+<meta property="og:url" content="https://cryomics.org/reports/mag-it-faster/">
+<meta property="og:image" content="https://cryomics.org/reports/mag-it-faster/img/thumb.png">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/assets/css/style.css?v=20261204d">
+<link rel="stylesheet" href="/assets/css/report.css?v=20261204d">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<!-- /r:head -->
+<style>
+  /* report-specific styles only; reuse report.css classes first */
+  .r-fig-ctl [role=group]{display:inline-flex;flex-wrap:wrap;gap:.35rem}
+  .r-legend svg{flex:none}
+  #causes-chart .r-tip,#stages-chart .r-tip,#scaling-chart .r-tip{white-space:normal;width:max-content;max-width:min(320px,82vw)}
+  .r-chart .row-label{fill:var(--ink-soft);font-size:.8rem}
+  .r-chart .row-label.strong{fill:var(--ink);font-weight:600}
+  .r-chart .val{fill:var(--ink-soft);font-variant-numeric:tabular-nums}
+  .r-chart .hit{fill:transparent;cursor:default}
+  .r-chart g[tabindex]:focus{outline:none}
+  .r-chart g[tabindex]:focus .hit,.r-chart g[tabindex]:hover .hit{fill:var(--paper-2)}
+  .r-chart g[tabindex]:focus-visible .hit{stroke:var(--accent);stroke-width:1.5}
+  details.r-table{overflow-x:auto}
+  #stages-total{display:block;margin-top:.3rem;color:var(--ink-soft);font-weight:600}
+</style>
+</head>
+<body class="report">
+<!-- r:nav -->
+<nav class="nav"><div class="nav-in">
+  <a class="brand" href="/">Cryomics Lab</a>
+  <a href="/people.html">People</a>
+  <a href="/projects/">Projects</a>
+  <a href="/publications.html">Publications</a>
+  <a href="/data/">Data</a>
+  <a href="/code/">Code</a>
+  <a href="/reports/">Reports</a>
+  <a href="/outreach/">Outreach</a>
+  <a href="/photos/">Photos</a>
+  <a href="/archives/" class="hide-sm">Archive</a>
+</div></nav>
+<!-- /r:nav -->
+<main>
+<!-- r:title -->
+<header class="r-head">
+<p class="eyebrow"><a href="/reports/">Reports</a><span class="r-status draft">draft</span></p>
+<h1>Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12</h1>
+<p class="r-dek">A short account of our preprint “MAG It Faster”: where the time went, why well-made research code slows down at scale, and what to check in your own pipeline.</p>
+<div class="r-byline"><div><h4>Authors</h4><p><a href="https://cryomics.org/people.html">R. Eric Collins</a></p></div><div><h4>Affiliations</h4><p>Cryomics Lab, University of Manitoba</p></div><div><h4>Published</h4><p>unpublished draft</p></div><div><h4>Code &amp; data</h4><p><a href="https://doi.org/10.5281/zenodo.23899212">Preprint (Zenodo)</a><br><a href="https://github.com/rec3141/Flye/tree/15c9eb53">Flye fork</a><br><a href="https://github.com/rec3141/metaMDBG/tree/eb769212">metaMDBG fork</a><br><a href="https://github.com/rec3141/LorBin/tree/907d423">LorBin fork</a><br><a href="https://github.com/rec3141/danaSeq/tree/684da74">danaSeq pipeline</a></p></div></div>
+<p class="r-ai"><strong>How this was made.</strong> Claude Fable 5.2 condensed the preprint into this report and drew the figures from its tables. For the work described, Claude (in Claude Code) wrote the patches, tests, benchmark scripts and upstream reports, and drafted the preprint, under the author&#x27;s direction and review. <strong>Not yet reviewed by a person.</strong></p>
+</header>
+<!-- /r:title -->
+
+<article class="r-body">
+  <nav class="r-toc"></nav>
+
+  <div class="r-key">
+    <h4>Key findings</h4>
+    <ul>
+      <li>On 101 GB of freshwater nanopore reads, the path from reads to refined bins through Flye took 51.0 h with the published tools and 12.2 h with our fixes, 4.2 times faster.</li>
+      <li>One step in Flye, edge initialisation in the repeat graph, went from 21.6 h to 9 s after a change to one hash function.</li>
+      <li>On a 3.79 GB subset the two builds finished within 11% of each other (48.5 and 43.7 min), so none of this shows at test scale.</li>
+      <li>With both builds binning the same assembly, the bins were byte-identical: 1,960 from LorBin, 1,523 from MetaBAT2 and 174 after DAS Tool refinement.</li>
+      <li>Of the 17 fixes in eight tools, 2 had been merged and released upstream by 2 November 2026, and 14 were waiting for a response.</li>
+    </ul>
+  </div>
+
+  <h2 id="introduction">Introduction</h2>
+  <p>Research software is written to answer a question in a paper. Its authors test it on the data they have, and
+  the credit goes to the paper, not to the releases that follow it <cite data-ref="siepel2019"></cite>. Years later
+  the same code runs inside other people's pipelines, on data hundreds of times larger and against library versions
+  that did not exist when it was written.</p>
+  <p>In 2026 we co-assembled nanopore metagenomes one habitat at a time, 250–380 Gbp of reads per habitat, and met
+  the consequences: steps that stalled for a day, crashed, or returned nothing. We fixed what we hit. An AI coding
+  assistant (Claude, in Claude Code) wrote the patches, the tests and the reports to the tools' maintainers; a person
+  chose what to fix, reviewed every change and decided what to submit. All of the affected code was written before
+  2026, so this is a record of how research code written by hand behaves at a scale its authors did not test.</p>
+  <p>The full account is a preprint, “MAG It Faster” <cite data-ref="collins2026"></cite>. This report covers the
+  parts we think matter most to anyone who runs these tools: how much time was at stake, where it was hiding, whether
+  the answers changed, and what to check in your own pipeline.</p>
+  <aside class="r-side">A MAG is a metagenome-assembled genome: a draft genome recovered by assembling the reads from
+  a mixed community and sorting the contigs into bins.</aside>
+
+  <h2 id="time">Where the time went</h2>
+  <p>We measured the fixes inside the pipeline we use, danaSeq, which runs on Nextflow
+  <cite data-ref="ditommaso2017"></cite> with container images. The two arms of each comparison used one container
+  image and one copy of the pipeline. They differed only in the third-party code under test: Flye 2.9.6
+  <cite data-ref="kolmogorov2019,kolmogorov2020"></cite> or our fork of it, metaMDBG
+  <cite data-ref="benoit2024"></cite> or our fork, and LorBin's <cite data-ref="xue2025"></cite> clustering script
+  before or after one change. The input was every freshwater nanopore run we had started before July 2025: 21
+  sequencing runs, 105 samples and 101 GB of gzipped reads. Each run had a whole node with 192 cores and 750 GB of
+  memory.</p>
+  <p>From reads to refined bins, the Flye path took 51.0 h with the published tools and 12.2 h with the fixes
+  (<a data-fig="fig-stages"></a>). Two stages account for almost all of the 38.8 h difference. Flye assembly went
+  from 1,807 min to 209 min, 8.6 times faster, and LorBin from 890 min to 183 min, 4.9 times faster. Flye polishing
+  improved by a factor of 1.15. The six stages we did not change acted as controls, and they agreed between arms
+  that ran on different nodes: read preparation took 15.4 min in both, MetaBAT2
+  <cite data-ref="kang2019"></cite> 2.1 min in both, and CheckM2 <cite data-ref="chklovski2023"></cite> 68 and
+  69 min.</p>
+
+  <figure id="fig-stages">
+    <div class="r-fig-ctl">
+      <span role="group" aria-label="Dataset">
+        <button type="button" id="st-fw100" aria-pressed="true">Full dataset (101 GB)</button>
+        <button type="button" id="st-fwmini" aria-pressed="false">Small subset (3.79 GB)</button>
+      </span>
+      <span role="group" aria-label="Axis scale">
+        <button type="button" id="st-log" aria-pressed="true">Log scale</button>
+        <button type="button" id="st-lin" aria-pressed="false">Linear scale</button>
+      </span>
+    </div>
+    <div class="r-legend" id="stages-legend"></div>
+    <div id="stages-chart"></div>
+    <figcaption>Wall time of each pipeline stage on the Flye path, with the published tools and with our fixes.
+    Stages in bold had fixes under test; the others are controls. The ratio is the time with the published tools
+    divided by the time with our fixes. Switch to the small subset to see the gap close,
+    and to the linear scale to see how much of the run was Flye assembly and LorBin. One run per arm; times are from
+    the Nextflow trace. The small-subset runs used 32 cores, not a whole node, and the preprint gives no MetaBAT2
+    time for them. <output id="stages-total"></output></figcaption>
+    <details class="r-table" id="stages-table"></details>
+  </figure>
+
+  <p>The small subset in <a data-fig="fig-stages"></a> is two sequencing runs and eight samples, 3.79 GB of reads.
+  There the two builds finished within 5 minutes of each other, at 48.5 and 43.7 min. Anyone testing these tools on
+  data of that size would see no reason to look further.</p>
+  <p>The path through metaMDBG gained less, 5.7 h before and 4.6 h after, all of it in the step that writes the
+  assembly graph in base space (69.6 min before, 11.4 min after).</p>
+
+  <h2 id="loops">Two loops that grew with the data</h2>
+  <p>Most of Flye's lost time was in one step of its repeat-graph stage, edge initialisation. It took 1,296 min
+  (21.6 h) before the fix and 9 s after. The cause was a hash function for pairs of graph nodes that combined two
+  pointers with XOR. On a graph with thousands of nodes that is harmless. On a graph with millions it puts almost
+  every key in one bucket, every lookup walks the bucket, and the time grows with the square of the graph's
+  size.</p>
+  <p><a data-fig="fig-scaling"></a> shows the signature. On the small subset the step took 38 s for a graph of
+  138,476 gluepoints. On the full dataset the graph had 4.3 million gluepoints, 31 times as many, and the step took
+  about 2,000 times as long. With a hash that mixes its two inputs, the same step stays under a minute at every size
+  we measured.</p>
+
+  <figure id="fig-scaling">
+    <div class="r-legend" id="scaling-legend"></div>
+    <div id="scaling-chart"></div>
+    <figcaption>Time for Flye's edge initialisation against the size of the repeat graph, before and after the hash
+    fix (F1), on log scales. The dashed guides start at the smallest pre-fix point and show what linear and quadratic
+    growth would look like; the pre-fix points follow the quadratic one. Circles are this benchmark. Diamonds are
+    the measurements made for the upstream pull request, on other hardware and data. An arrow marks a bound: the
+    largest pre-fix run was stopped after 1,020 min, and the smallest post-fix time is known only to be under
+    0.02 min.</figcaption>
+    <details class="r-table" id="scaling-table"></details>
+  </figure>
+
+  <p>LorBin's slow step had the same shape. Its clustering rescored every candidate bin on every pass that extracted
+  one, which takes seconds on a test set. The score depends on only two marker counts, so the fix scores each
+  distinct pair once. On one saved embedding from the full dataset, clustering alone went from 859 min to 35.9 min
+  and returned the same clusters, label for label.</p>
+  <p>Neither problem was visible from outside. When “assembly takes days” is accepted as the nature of the job,
+  nobody samples the process to see what it is doing. One of our production runs spent 17.5 h in a single metaMDBG
+  step before anyone looked.</p>
+
+  <h2 id="outputs">Checking that only the speed changed</h2>
+  <p>A faster tool is useful only if its answer is the same. Both arms read the same 25,254,479 reads from 90
+  samples (the other 15 had too few reads and were dropped at read preparation), with identical digests of the read
+  identifiers. With both versions of LorBin binning the same assembly, the results were
+  byte-identical: 1,960 LorBin bins, 1,523 MetaBAT2 bins and 174 bins after refinement with DAS Tool
+  <cite data-ref="sieber2018"></cite>, with matching checksums for every bin table.</p>
+  <p>The two Flye assemblies are not identical, and we did not expect them to be. Stock Flye's output differs from
+  run to run, and some of its decisions depended on the order of the reads; two of our fixes remove that. The fixed
+  build produced 0.8% more contigs and 0.14% more sequence than the published one, with an N50 of 13,395 bp against
+  13,388 bp.</p>
+  <p>That nondeterminism set the order of the work. An optimisation can be checked byte for byte only if the tool
+  gives the same output twice, so we made Flye's repeat stage deterministic first and made it fast second. We also
+  learned not to trust exit status. Our own first benchmark of Flye asked for more threads than Flye accepts,
+  produced no assembly and reported success; every run after that had to pass a check on its outputs.</p>
+
+  <h2 id="causes">How the issues arose</h2>
+  <p>Nothing in the 17 issues suggests a lack of care. These tools are widely used because they work, and most of
+  the affected lines were reasonable when they were written. We tagged each fix with the causes that applied
+  (<a data-fig="fig-causes"></a>).</p>
+
+  <figure id="fig-causes" class="l-wide">
+    <div class="r-legend" id="causes-legend"></div>
+    <div id="causes-chart"></div>
+    <figcaption>The 17 fixes and the root causes we assigned to each; a fix can have more than one. Colour shows
+    what had happened upstream by 2 November 2026. Hover over a row, or move to it with the Tab key, for the issue
+    and the measurement reported with the fix. Tags are from Table 1 of the preprint.</figcaption>
+    <details class="r-table" id="causes-table"></details>
+  </figure>
+
+  <p><strong>Scale.</strong> Six fixes remove an untested assumption about the size of the input. The code was
+  correct, and fast enough, on the data its authors had.</p>
+  <p><strong>Contracts nobody wrote down.</strong> Several tools were correct against the libraries of their day.
+  Whokaryote <cite data-ref="pronk2022"></cite> read a gene caller's GFF attributes by position. inStrain
+  <cite data-ref="olm2021"></cite> imported a Biopython module that was later removed. IslandPath-DIMOB
+  <cite data-ref="bertelli2018"></cite> depended on a BioPerl module that was later split into another package.</p>
+  <p><strong>Failure paths and seams.</strong> CheckM's <cite data-ref="parks2015"></cite> move to Python 3 in 2019
+  kept a Python 2 idiom, <code>except (IOError, e):</code>, which is valid syntax and fails only when the error it
+  handles occurs. It survived seven years because that error is rare; we met it inside a read-only container. Bakta
+  <cite data-ref="schwengers2021"></cite> treated a crash in an optional third-party step as fatal. Each part works
+  alone, the combination fails, and nobody owns the seam between two tools.</p>
+  <p><strong>Silent differences.</strong> Flye's run-to-run variation went unnoticed because assembly statistics
+  vary between samples anyway, so a difference of a few percent looks like biology.</p>
+  <p>Behind all of these is a structural cause. Code written to produce a paper is frozen when its authors move on,
+  and maintenance is the unfunded part of research software <cite data-ref="siepel2019"></cite>.</p>
+
+  <h2 id="upstream">Getting the fixes to other users</h2>
+  <p>Fixing our copy is half of the job. By 2 November 2026, two of the 17 fixes had been merged and released by the
+  tools' maintainers, in Bakta and inStrain. Fourteen were waiting for a response, and one, in CheckM, we worked
+  around without reporting. The seven Flye fixes were open on a repository whose last commit was in May 2025. The
+  inStrain fix was merged in March 2026 and released in October; for those seven months, anyone installing inStrain
+  from a package manager still received the unfixed version.</p>
+  <p>Until a maintainer responds, the fixes live in public forks, and the pipeline pins each fork by commit with the
+  reason for it and the condition for dropping it. Each fix is its own branch and pull request, with its benchmark
+  and identity check attached, so a maintainer can take any subset. A fork is a holding pattern: every upstream
+  release has to be merged and validated again.</p>
+
+  <h2 id="checks">What to check in your own pipeline</h2>
+  <p>None of these checks needs an AI assistant, and each corresponds to at least one of the 17 issues.</p>
+  <ul>
+    <li><strong>Time a stage at two or three input sizes.</strong> If the time goes up fourfold when the input
+    doubles, there is a quadratic loop.</li>
+    <li><strong>Sample a slow stage before accepting that it is slow by nature.</strong> A gap of hours between two
+    adjacent lines of a log, on one core, is the usual sign.</li>
+    <li><strong>Run it twice and compare.</strong> The same input should give the same output, and the reads that
+    go into a stage should be the reads that come out.</li>
+    <li><strong>Check outputs, not exit codes.</strong> At every hand-off between tools, check that the file is
+    there, that it is not empty, and that its record counts match the input.</li>
+    <li><strong>Test the failure paths on purpose:</strong> a missing file, a read-only directory, malformed
+    input.</li>
+    <li><strong>Parse by field name, pin versions,</strong> and test against the output of a second producer of the
+    same format.</li>
+  </ul>
+  <p>The preprint's supplement gives these, with the patterns to look for in code, as an instruction file for coding
+  agents.</p>
+
+  <h2 id="discussion">Discussion</h2>
+  <p>What AI assistance changed here is the cost of maintenance. Reading unfamiliar code, profiling it, finding the
+  function behind a day-long stall and writing the test that shows a fix changes nothing but speed used to need a
+  maintainer's knowledge of the code. It did not make new code immune to the same problems: the benchmark harness
+  was written almost entirely with AI assistance and had bugs of its own in the seams between tools, which we left
+  out of the count.</p>
+  <p>The preprint also covers what we left out here: the metaMDBG path in detail, two tools we rewrote in Python
+  because the runtime around them had decayed (MAGScoT and IslandPath-DIMOB), and the full argument for when a
+  rewrite is justified over a patch.</p>
+  <p><strong>Limitations.</strong> This is one dataset on one cluster, with one run per arm. Run-to-run variation
+  was measured for Flye's assembly stage (about 0.08% in contig count) and not for every stage. Because the two
+  Flye assemblies differ by design, binning was compared on one of them. Several of the per-fix measurements in
+  <a data-fig="fig-causes"></a>, and the diamonds in <a data-fig="fig-scaling"></a>, were made for the upstream
+  pull requests on other hardware and data. The 17 issues are those that one large workload reached; other code
+  paths in the same tools are not represented.</p>
+
+  <h2 id="methods">Methods</h2>
+  <p>This report summarises the preprint <cite data-ref="collins2026"></cite>, and every number in it comes from
+  the preprint's text and tables: stage times from Table 3, section 3.3 and Table S1; edge-initialisation times from
+  Table 1, Table 3 and Table S1; the fixes, their root causes and upstream status from Table 1 and section 3.1. The
+  values are transcribed in this report's <a href="data/stages.csv">stages.csv</a>,
+  <a href="data/totals.csv">totals.csv</a>, <a href="data/edge_init.csv">edge_init.csv</a> and
+  <a href="data/fixes.csv">fixes.csv</a>, each row with its source.</p>
+  <p><strong>Benchmark.</strong> Runs used genoa nodes of the University of Manitoba's Grex cluster (two AMD EPYC
+  9654 processors, 192 cores, 750 GB), one whole node per run with identical resource requests. The pipeline was
+  danaSeq at commit <code>684da74</code>, with one SHA-256-pinned container image for both arms. Pre-fix and
+  post-fix arms were Flye 2.9.6 (<code>886b8c17</code>) and fork commit <code>15c9eb53</code>; metaMDBG 1.4
+  (upstream main, <code>62951a74</code>) and fork commit <code>eb769212</code>; and LorBin's
+  <code>cluster.py</code> at <code>508850c</code> and <code>907d423</code>. Wall time per stage is from Nextflow's
+  trace, and times within a stage are from the tools' own logs. Binning used the post-fix Flye assembly in both
+  arms, so that LorBin's code was the only difference.</p>
+  <p><strong>Data.</strong> The full dataset is 21 freshwater nanopore sequencing runs (105 samples,
+  101,319,558,263 bytes of gzipped FASTQ; 87.8 Gbp read after preparation). The small subset is two runs and eight
+  samples (3.79 GB). The benchmark scripts, Nextflow traces and outputs (347 GB) are available from the author on
+  request.</p>
+  <p><strong>Acknowledgements.</strong> This work was supported by an NSERC Discovery Grant (RGPIN-2022-05280) and
+  the Canada Research Chairs Program. Sequencing was supported by Genome Canada through the GENICE II Large-Scale
+  Applied Research Project and, administered by Genome Prairie, the Indigenous eDNA Surveillance Initiative project
+  PrairieDNA: Prairies North Environmental DNA Monitoring Network. We thank the maintainers of Bakta and inStrain
+  for reviewing and releasing fixes. Computations were performed on Grex.</p>
+</article>
+
+<div class="r-appendix">
+  <div id="r-footnotes"></div>
+  <div id="r-references"></div>
+<!-- r:cite -->
+<h3>Citation</h3><p>R. Eric Collins (2026). Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12. <em>Cryomics Lab Reports</em>. <a href="https://cryomics.org/reports/mag-it-faster/">https://cryomics.org/reports/mag-it-faster/</a></p><pre>@article{collins2026mag,
+  author = {R. Eric Collins},
+  title = {Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12},
+  journal = {Cryomics Lab Reports},
+  year = {2026},
+  url = {https://cryomics.org/reports/mag-it-faster/}
+}</pre>
+<p>Reports are released under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; code under the licence of its repository.</p>
+<!-- /r:cite -->
+</div>
+</main>
+
+<script type="application/json" id="r-refs">
+{
+  "collins2026": {
+    "authors": ["Collins RE"],
+    "title": "MAG It Faster: Bioinformatics Pipeline Efficiencies Attained Through AI-Assisted Coding",
+    "venue": "Zenodo (preprint)",
+    "year": 2026,
+    "doi": "10.5281/zenodo.23899212"
+  },
+  "siepel2019": {
+    "authors": ["Siepel A"],
+    "title": "Challenges in funding and developing genomic software: roots and remedies",
+    "venue": "Genome Biology",
+    "year": 2019,
+    "doi": "10.1186/s13059-019-1763-7"
+  },
+  "ditommaso2017": {
+    "authors": ["Di Tommaso P", "Chatzou M", "Floden EW", "Barja PP", "Palumbo E", "Notredame C"],
+    "title": "Nextflow enables reproducible computational workflows",
+    "venue": "Nature Biotechnology",
+    "year": 2017,
+    "doi": "10.1038/nbt.3820"
+  },
+  "kolmogorov2019": {
+    "authors": ["Kolmogorov M", "Yuan J", "Lin Y", "Pevzner PA"],
+    "title": "Assembly of long, error-prone reads using repeat graphs",
+    "venue": "Nature Biotechnology",
+    "year": 2019,
+    "doi": "10.1038/s41587-019-0072-8"
+  },
+  "kolmogorov2020": {
+    "authors": ["Kolmogorov M", "Bickhart DM", "Behsaz B", "Gurevich A", "Rayko M", "Shin SB"],
+    "title": "metaFlye: scalable long-read metagenome assembly using repeat graphs",
+    "venue": "Nature Methods",
+    "year": 2020,
+    "doi": "10.1038/s41592-020-00971-x"
+  },
+  "benoit2024": {
+    "authors": ["Benoit G", "Raguideau S", "James R", "Phillippy AM", "Chikhi R", "Quince C"],
+    "title": "High-quality metagenome assembly from long accurate reads with metaMDBG",
+    "venue": "Nature Biotechnology",
+    "year": 2024,
+    "doi": "10.1038/s41587-023-01983-6"
+  },
+  "xue2025": {
+    "authors": ["Xue W", "Liu Z", "Zhang Y", "Raza W", "Li Y", "Jiang L"],
+    "title": "LorBin: efficient binning of long-read metagenomes by multiscale adaptive clustering and evaluation",
+    "venue": "Nature Communications",
+    "year": 2025,
+    "doi": "10.1038/s41467-025-64916-8"
+  },
+  "kang2019": {
+    "authors": ["Kang DD", "Li F", "Kirton E", "Thomas A", "Egan R", "An H"],
+    "title": "MetaBAT 2: an adaptive binning algorithm for robust and efficient genome reconstruction from metagenome assemblies",
+    "venue": "PeerJ",
+    "year": 2019,
+    "doi": "10.7717/peerj.7359"
+  },
+  "sieber2018": {
+    "authors": ["Sieber CMK", "Probst AJ", "Sharrar A", "Thomas BC", "Hess M", "Tringe SG"],
+    "title": "Recovery of genomes from metagenomes via a dereplication, aggregation and scoring strategy",
+    "venue": "Nature Microbiology",
+    "year": 2018,
+    "doi": "10.1038/s41564-018-0171-1"
+  },
+  "chklovski2023": {
+    "authors": ["Chklovski A", "Parks DH", "Woodcroft BJ", "Tyson GW"],
+    "title": "CheckM2: a rapid, scalable and accurate tool for assessing microbial genome quality using machine learning",
+    "venue": "Nature Methods",
+    "year": 2023,
+    "doi": "10.1038/s41592-023-01940-w"
+  },
+  "parks2015": {
+    "authors": ["Parks DH", "Imelfort M", "Skennerton CT", "Hugenholtz P", "Tyson GW"],
+    "title": "CheckM: assessing the quality of microbial genomes recovered from isolates, single cells, and metagenomes",
+    "venue": "Genome Research",
+    "year": 2015,
+    "doi": "10.1101/gr.186072.114"
+  },
+  "bertelli2018": {
+    "authors": ["Bertelli C", "Brinkman FSL"],
+    "title": "Improved genomic island predictions with IslandPath-DIMOB",
+    "venue": "Bioinformatics",
+    "year": 2018,
+    "doi": "10.1093/bioinformatics/bty095"
+  },
+  "pronk2022": {
+    "authors": ["Pronk LJU", "Medema MH"],
+    "title": "Whokaryote: distinguishing eukaryotic and prokaryotic contigs in metagenomes based on gene structure",
+    "venue": "Microbial Genomics",
+    "year": 2022,
+    "doi": "10.1099/mgen.0.000823"
+  },
+  "schwengers2021": {
+    "authors": ["Schwengers O", "Jelonek L", "Dieckmann MA", "Beyvers S", "Blom J", "Goesmann A"],
+    "title": "Bakta: rapid and standardized annotation of bacterial genomes via alignment-free sequence identification",
+    "venue": "Microbial Genomics",
+    "year": 2021,
+    "doi": "10.1099/mgen.0.000685"
+  },
+  "olm2021": {
+    "authors": ["Olm MR", "Crits-Christoph A", "Bouma-Gregson K", "Firek BA", "Morowitz MJ", "Banfield JF"],
+    "title": "inStrain profiles population microdiversity from metagenomic data and sensitively detects shared microbial strains",
+    "venue": "Nature Biotechnology",
+    "year": 2021,
+    "doi": "10.1038/s41587-020-00797-0"
+  }
+}
+</script>
+<!-- r:foot -->
+<footer><div class="foot-in">
+  <div>© 2026 R. Eric Collins · Winnipeg, Manitoba</div>
+  <div>
+    <a href="https://scholar.google.com/citations?user=St9qTsMAAAAJ&hl=en">Scholar</a> ·
+    <a href="https://github.com/rec3141">GitHub</a> ·
+    <a href="https://orcid.org/0000-0002-5858-2395">ORCID</a> ·
+    <a href="https://bsky.app/profile/eric.cryomics.org">Bluesky</a> ·
+    <a href="https://bsky.app/profile/lab.cryomics.org">Lab Bluesky</a> ·
+    <a href="https://x.com/rec3141">X</a> ·
+    <a href="/photos/">Photos</a>
+    &nbsp; <button class="themed" onclick="tt()">theme</button>
+  </div>
+</div></footer>
+<script>
+function tt(){var r=document.documentElement,c=r.getAttribute('data-theme');
+var n=c==='dark'?'light':(c==='light'?'dark':(matchMedia('(prefers-color-scheme: dark)').matches?'light':'dark'));
+r.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(e){}}
+(function(){try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
+</script>
+<script src="/assets/js/report.js?v=20261204d"></script>
+<!-- /r:foot -->
+<script>
+/* Figure code: plain SVG, no library. The numbers are in data/*.csv, transcribed from the preprint's tables.
+   Colours come from Report.color(slot) and CSS tokens, so they follow light/dark mode. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmt = (v, dp) => Number(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const ratioTxt = r => (r >= 2 ? r.toFixed(1) : r.toFixed(2)) + "×";
+  const dur = min => min < 1 ? Math.round(min * 60) + " s" : min >= 60 ? (min / 60).toFixed(1) + " h" : "";
+  const PRE = 1, POST = 0;      // fixed colour slots: published tools, with our fixes
+  const REL = 5, WAIT = 6;      // fixed colour slots: merged and released, waiting for a response
+  const draws = [];
+
+  // hover and keyboard focus on <g data-i> show the same tooltip
+  function bindTips(el, tip, html) {
+    el.querySelectorAll("g[data-i]").forEach(g => {
+      const i = +g.dataset.i;
+      g.addEventListener("mousemove", ev => { const r = el.getBoundingClientRect(); tip.show(html(i), ev.clientX - r.left, ev.clientY - r.top); });
+      g.addEventListener("mouseleave", () => tip.hide());
+      g.addEventListener("focus", () => { const r = el.getBoundingClientRect(), b = g.getBoundingClientRect(); tip.show(html(i), b.left - r.left + Math.min(b.width / 2, 160), b.top - r.top); });
+      g.addEventListener("blur", () => tip.hide());
+    });
+  }
+  const ring = c => `<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="${c}" stroke-width="2"/></svg>`;
+  const dot = c => `<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${c}"/></svg>`;
+
+  // ---------------------------------------------------------------- Figure: wall time per stage
+  function stagesFigure(stages, totals) {
+    const el = $("stages-chart"), tip = Report.tip(el);
+    let ds = "fw100", log = true;
+    function draw() {
+      const rows = stages.filter(r => r.dataset === ds), tot = totals.find(t => t.dataset === ds);
+      const W = el.clientWidth || 640, narrow = W < 520;
+      const m = { l: narrow ? 142 : 176, r: 56, t: 30, b: 48 }, rh = 34, H = m.t + rows.length * rh + m.b, pw = W - m.l - m.r;
+      const vals = rows.flatMap(r => [r.pre_min, r.post_min]), vmin = Math.min(...vals), vmax = Math.max(...vals);
+      let lo, hi, ticks = [], sx;
+      if (log) {
+        const b10 = v => Math.pow(10, Math.floor(Math.log10(v)));
+        lo = vmin >= 3 * b10(vmin) ? 3 * b10(vmin) : b10(vmin);
+        hi = vmax <= b10(vmax) ? b10(vmax) : vmax <= 3 * b10(vmax) ? 3 * b10(vmax) : 10 * b10(vmax);
+        const k0 = Math.floor(Math.log10(lo)), k1 = Math.ceil(Math.log10(hi)), inR = t => t >= lo * 0.999 && t <= hi * 1.001;
+        for (let k = k0; k <= k1; k++) ticks.push(Math.pow(10, k));
+        ticks = ticks.filter(inR);
+        if (ticks.length < 4) { for (let k = k0; k <= k1; k++) ticks.push(3 * Math.pow(10, k)); ticks = ticks.filter(inR).sort((a, b) => a - b); }
+        sx = v => m.l + Math.log10(v / lo) / Math.log10(hi / lo) * pw;
+      } else {
+        const raw = vmax / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag, step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+        lo = 0; hi = Math.ceil(vmax / step) * step;
+        for (let t = 0; t <= hi + step / 2; t += step) ticks.push(t);
+        sx = v => m.l + v / hi * pw;
+      }
+      const tickTxt = t => t >= 1000 ? fmt(t, 0) : String(Number(t.toPrecision(2)));
+      const cPre = Report.color(PRE), cPost = Report.color(POST), yb = H - m.b;
+      let s = `<svg width="${W}" height="${H}" role="img" aria-label="Wall time per pipeline stage with the published tools and with our fixes, ${esc(tot.label.toLowerCase())}">`;
+      s += '<g class="grid">' + ticks.map(t => `<line x1="${sx(t)}" x2="${sx(t)}" y1="${m.t}" y2="${yb}"/><text x="${sx(t)}" y="${yb + 18}" text-anchor="middle">${tickTxt(t)}</text>`).join("") + "</g>";
+      s += `<g class="axis"><line x1="${m.l}" x2="${W - m.r}" y1="${yb}" y2="${yb}"/></g>`;
+      s += `<text x="${m.l + pw / 2}" y="${H - 8}" text-anchor="middle">wall time (min${log ? ", log scale" : ""})</text>`;
+      s += `<text transform="translate(14,${m.t + rows.length * rh / 2}) rotate(-90)" text-anchor="middle">pipeline stage</text>`;
+      s += `<text x="${W - m.r + 12}" y="${m.t - 12}">ratio</text>`;
+      rows.forEach((r, i) => {
+        const y = m.t + i * rh + rh / 2, x1 = sx(r.pre_min), x2 = sx(r.post_min);
+        s += `<g data-i="${i}" tabindex="0"><rect class="hit" x="0" y="${y - rh / 2}" width="${W}" height="${rh}"/>`;
+        s += `<text class="row-label${r.fixes ? " strong" : ""}" x="${m.l - 12}" y="${y + 4}" text-anchor="end">${esc(r.stage)}</text>`;
+        s += `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="var(--axis)" stroke-width="2"/>`;
+        s += `<circle cx="${x1}" cy="${y}" r="6" fill="var(--paper)" stroke="${cPre}" stroke-width="2"/><circle cx="${x2}" cy="${y}" r="4" fill="${cPost}"/>`;
+        s += `<text class="val" x="${W - m.r + 12}" y="${y + 4}">${ratioTxt(r.pre_min / r.post_min)}</text></g>`;
+      });
+      el.innerHTML = s + "</svg>";
+      const t1 = (v, dp) => fmt(v, dp) + " min" + (dur(v) && v >= 60 ? " (" + dur(v) + ")" : "");
+      bindTips(el, tip, i => { const r = rows[i]; return `<b>${esc(r.stage)}</b><br>published tools: ${t1(r.pre_min, r.dp)}<br>with our fixes: ${t1(r.post_min, r.dp)}<br>ratio: ${ratioTxt(r.pre_min / r.post_min)}<br>${r.fixes ? "fixes under test: " + esc(r.fixes) : "no fix under test (control)"}`; });
+      $("stages-legend").innerHTML = `<span>${ring(cPre)}published tools</span><span>${dot(cPost)}with our fixes</span>`;
+      $("stages-total").textContent = `${tot.label} (${tot.input}), reads to refined bins: ${fmt(tot.pre, 1)} ${tot.unit} with the published tools, ${fmt(tot.post, 1)} ${tot.unit} with our fixes.`;
+      Report.table($("stages-table"), [
+        { key: "stage", label: "pipeline stage" },
+        { key: "pre", label: "published tools (min)" }, { key: "post", label: "with our fixes (min)" },
+        { key: "ratio", label: "ratio" }, { key: "fixes", label: "fixes under test" }],
+        rows.map(r => ({ stage: r.stage, pre: fmt(r.pre_min, r.dp), post: fmt(r.post_min, r.dp), ratio: ratioTxt(r.pre_min / r.post_min), fixes: r.fixes || "none (control)" })));
+    }
+    const press = (on, off) => { $(on).setAttribute("aria-pressed", "true"); $(off).setAttribute("aria-pressed", "false"); draw(); };
+    $("st-fw100").addEventListener("click", () => { ds = "fw100"; press("st-fw100", "st-fwmini"); });
+    $("st-fwmini").addEventListener("click", () => { ds = "fwmini"; press("st-fwmini", "st-fw100"); });
+    $("st-log").addEventListener("click", () => { log = true; press("st-log", "st-lin"); });
+    $("st-lin").addEventListener("click", () => { log = false; press("st-lin", "st-log"); });
+    draws.push(draw); draw();
+  }
+
+  // ---------------------------------------------------------------- Figure: edge initialisation against graph size
+  function scalingFigure(pts) {
+    const el = $("scaling-chart"), tip = Report.tip(el);
+    const X0 = 1e5, X1 = 1.2e7, Y0 = 0.01, Y1 = 1e4;
+    const base = pts.find(p => p.build === "pre" && p.measured === "benchmark" && p.gluepoints < 1e6);
+    const xt = [[1e5, "100k"], [3e5, "300k"], [1e6, "1M"], [3e6, "3M"], [1e7, "10M"]];
+    const yt = [[0.01, "0.01"], [0.1, "0.1"], [1, "1"], [10, "10"], [100, "100"], [1000, "1,000"], [10000, "10,000"]];
+    const nTxt = p => p.measured === "benchmark" ? fmt(p.gluepoints, 0) : p.gluepoints >= 1e6 ? "about " + p.gluepoints / 1e6 + " million" : "about " + p.gluepoints / 1e3 + "k";
+    const any = v => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    const tTxt = p => (p.bound === "gt" ? "more than " : p.bound === "lt" ? "less than " : "") + any(p.minutes) + " min" + (dur(p.minutes) && p.bound !== "lt" ? " (" + dur(p.minutes) + ")" : "");
+    const bTxt = p => p.build === "pre" ? "published Flye" : "with the hash fix";
+    function draw() {
+      const W = el.clientWidth || 640, H = 380, m = { l: 72, r: 18, t: 14, b: 48 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+      const sx = v => m.l + Math.log10(v / X0) / Math.log10(X1 / X0) * pw, sy = v => m.t + ph - Math.log10(v / Y0) / Math.log10(Y1 / Y0) * ph;
+      const cPre = Report.color(PRE), cPost = Report.color(POST), ctx = "var(--axis)";
+      let s = `<svg width="${W}" height="${H}" role="img" aria-label="Edge initialisation time against repeat-graph size, before and after the hash fix, on log scales">`;
+      s += '<g class="grid">' + yt.map(([v, t]) => `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${m.l - 8}" y="${sy(v) + 4}" text-anchor="end">${t}</text>`).join("") +
+        xt.map(([v, t]) => `<line x1="${sx(v)}" x2="${sx(v)}" y1="${m.t}" y2="${m.t + ph}"/><text x="${sx(v)}" y="${m.t + ph + 18}" text-anchor="middle">${t}</text>`).join("") + "</g>";
+      s += `<g class="axis"><line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ph}"/></g>`;
+      s += `<text x="${m.l + pw / 2}" y="${H - 8}" text-anchor="middle">gluepoints in the repeat graph (log scale)</text>`;
+      s += `<text transform="translate(14,${m.t + ph / 2}) rotate(-90)" text-anchor="middle">edge initialisation time (min, log scale)</text>`;
+      const g = k => v => base.minutes * Math.pow(v / base.gluepoints, k), xl = 1.6e6;
+      [1, 2].forEach(k => { s += `<line x1="${sx(X0)}" y1="${sy(g(k)(X0))}" x2="${sx(X1)}" y2="${sy(g(k)(X1))}" stroke="${ctx}" stroke-width="1.5" stroke-dasharray="5 4"/>`; });
+      s += `<text x="${sx(xl) - 8}" y="${sy(g(2)(xl)) - 8}" text-anchor="end">quadratic growth</text>`;
+      s += `<text x="${sx(xl) + 8}" y="${sy(g(1)(xl)) + 18}">linear growth</text>`;
+      pts.forEach((p, i) => {
+        const x = sx(p.gluepoints), y = sy(p.minutes), c = p.build === "pre" ? cPre : cPost, pre = p.build === "pre";
+        const paint = pre ? `fill="var(--paper)" stroke="${c}" stroke-width="2"` : `fill="${c}"`;
+        s += `<g data-i="${i}" tabindex="0"><circle class="hit" cx="${x}" cy="${y}" r="15"/>`;
+        if (p.bound) { const d = p.bound === "gt" ? -1 : 1; s += `<path d="M${x},${y + d * 9}V${y + d * 24}M${x - 4},${y + d * 19}L${x},${y + d * 25}L${x + 4},${y + d * 19}" fill="none" stroke="${c}" stroke-width="2"/>`; }
+        s += p.measured === "benchmark" ? `<circle cx="${x}" cy="${y}" r="${pre ? 6 : 5.5}" ${paint}/>` : `<rect x="-5" y="-5" width="10" height="10" transform="translate(${x},${y}) rotate(45)" ${paint}/>`;
+        s += "</g>";
+      });
+      const big = b => pts.find(p => p.build === b && p.measured === "benchmark" && p.gluepoints > 1e6);
+      s += `<text class="row-label" x="${sx(big("pre").gluepoints) - 13}" y="${sy(big("pre").minutes) - 5}" text-anchor="end">published Flye</text>`;
+      s += `<text class="row-label" x="${sx(big("post").gluepoints) - 13}" y="${sy(big("post").minutes) + 4}" text-anchor="end">with the hash fix</text>`;
+      el.innerHTML = s + "</svg>";
+      bindTips(el, tip, i => { const p = pts[i]; return `<b>${nTxt(p)} gluepoints</b><br>${bTxt(p)}: ${tTxt(p)}<br>${p.measured === "benchmark" ? "this benchmark" : "measured for the upstream pull request, on other hardware and data"}`; });
+      const dia = `<svg width="14" height="14" aria-hidden="true"><rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" fill="${Report.css("--axis")}"/></svg>`;
+      $("scaling-legend").innerHTML = `<span>${ring(cPre)}published Flye</span><span>${dot(cPost)}with the hash fix</span><span>${dot(Report.css("--axis"))}this benchmark</span><span>${dia}upstream pull request</span>`;
+      Report.table($("scaling-table"), [
+        { key: "n", label: "gluepoints" }, { key: "b", label: "build" }, { key: "t", label: "time (min)" },
+        { key: "w", label: "measured in" }, { key: "src", label: "source" }],
+        pts.slice().sort((a, b) => a.gluepoints - b.gluepoints).map(p => ({ n: nTxt(p), b: bTxt(p),
+          t: (p.bound === "gt" ? "> " : p.bound === "lt" ? "< " : "") + any(p.minutes),
+          w: p.measured === "benchmark" ? "this benchmark" : "upstream pull request", src: p.source })));
+    }
+    draws.push(draw); draw();
+  }
+
+  // ---------------------------------------------------------------- Figure: fixes by root cause
+  function causesFigure(fixes) {
+    const el = $("causes-chart"), tip = Report.tip(el);
+    const causes = [["scale", "scale", "scale drift"], ["cost", "cost", "invisible cost"], ["technique", "technique", "technique gap"],
+      ["contracts", "contracts", "undeclared contract"], ["failure", "failure paths", "failure path never exercised"],
+      ["seams", "seams", "seam between tools"], ["silent", "silent errors", "silent wrongness"]];
+    const full = Object.fromEntries(causes.map(c => [c[0], c[2]]));
+    const outcome = { released: "merged and released", waiting: "waiting for a response", unreported: "worked around, not reported" };
+    const colour = o => o === "released" ? Report.color(REL) : o === "waiting" ? Report.color(WAIT) : Report.css("--axis");
+    fixes.forEach(f => { f.tags = String(f.causes).split("|"); });
+    function draw() {
+      const W = el.clientWidth || 640, narrow = W < 620;
+      const ml = narrow ? 172 : 204, pw0 = W - ml - 12, vertical = pw0 / causes.length < 88;
+      const m = { l: ml, r: 12, t: vertical ? 98 : 34, b: 52 }, rh = 26, pw = pw0, cw = pw / causes.length, yb = m.t + fixes.length * rh, H = yb + m.b;
+      const cx = j => m.l + (j + 0.5) * cw;
+      let s = `<svg width="${W}" height="${H}" role="img" aria-label="The 17 fixes by root cause, coloured by upstream outcome">`;
+      s += '<g class="grid">' + causes.map((c, j) => `<line x1="${cx(j)}" x2="${cx(j)}" y1="${m.t}" y2="${yb}"/>`).join("") + "</g>";
+      causes.forEach((c, j) => {
+        s += vertical ? `<text class="row-label" transform="translate(${cx(j) + 4},${m.t - 10}) rotate(-90)">${c[1]}</text>`
+          : `<text class="row-label" x="${cx(j)}" y="${m.t - 12}" text-anchor="middle">${c[1]}</text>`;
+        s += `<text class="val" x="${cx(j)}" y="${yb + 18}" text-anchor="middle">${fixes.filter(f => f.tags.includes(c[0])).length}</text>`;
+      });
+      s += `<text x="${narrow ? W / 2 : m.l + pw / 2}" y="${H - 8}" text-anchor="middle">root cause (number of fixes with each tag)</text>`;
+      s += `<text transform="translate(14,${m.t + fixes.length * rh / 2}) rotate(-90)" text-anchor="middle">fix and tool</text>`;
+      fixes.forEach((f, i) => {
+        const y = m.t + i * rh + rh / 2;
+        if (i && fixes[i - 1].tool !== f.tool) s += `<line x1="${m.l - 150}" x2="${W - m.r}" y1="${y - rh / 2}" y2="${y - rh / 2}" stroke="var(--line)"/>`;
+        s += `<g data-i="${i}" tabindex="0"><rect class="hit" x="0" y="${y - rh / 2 + 1}" width="${W}" height="${rh - 2}"/>`;
+        s += `<text class="row-label" x="${m.l - 12}" y="${y + 4}" text-anchor="end">${esc(f.id)} · ${esc(f.tool)}</text>`;
+        causes.forEach((c, j) => { if (f.tags.includes(c[0])) s += `<circle cx="${cx(j)}" cy="${y}" r="6.5" fill="${colour(f.outcome)}"/>`; });
+        s += "</g>";
+      });
+      s += `<g class="axis"><line x1="${m.l}" x2="${W - m.r}" y1="${yb}" y2="${yb}"/></g>`;
+      el.innerHTML = s + "</svg>";
+      bindTips(el, tip, i => { const f = fixes[i]; return `<b>${esc(f.id)} · ${esc(f.tool)}</b><br>${esc(f.issue)}<br>Root causes: ${f.tags.map(t => full[t]).join(", ")}<br>Upstream: ${esc(f.upstream)} (${esc(f.status)})<br>Effect on: ${esc(f.effect)}` + (f.evidence !== "—" ? `<br>Reported with the fix: ${esc(f.evidence)}` : ""); });
+      $("causes-legend").innerHTML = Object.keys(outcome).map(o => `<span><i style="background:${colour(o)}"></i>${outcome[o]} (${fixes.filter(f => f.outcome === o).length})</span>`).join("");
+      Report.table($("causes-table"), [
+        { key: "id", label: "fix" }, { key: "tool", label: "tool" }, { key: "issue", label: "issue" }, { key: "c", label: "root causes" },
+        { key: "upstream", label: "upstream issue or pull request" }, { key: "status", label: "status on 2 November 2026" },
+        { key: "effect", label: "effect on" }, { key: "evidence", label: "measurement reported with the fix" }],
+        fixes.map(f => Object.assign({}, f, { c: f.tags.map(t => full[t]).join(", ") })));
+    }
+    draws.push(draw); draw();
+  }
+
+  Promise.all(["stages", "totals", "edge_init", "fixes"].map(f => Report.csv("data/" + f + ".csv"))).then(([stages, totals, pts, fixes]) => {
+    stagesFigure(stages, totals); scalingFigure(pts); causesFigure(fixes);
+    const all = () => draws.forEach(d => d());
+    Report.onTheme(all); addEventListener("resize", all);
+  }).catch(e => console.error("report data:", e));
+})();
+</script>
+</body></html>

@@ -1,0 +1,31 @@
+{
+  "slug": "mag-it-faster",
+  "title": "Fixing 17 issues in published tools cut a nanopore MAG pipeline from 51 hours to 12",
+  "dek": "A short account of our preprint “MAG It Faster”: where the time went, why well-made research code slows down at scale, and what to check in your own pipeline.",
+  "summary": "Co-assembling 101 GB of freshwater nanopore reads exposed 17 issues in eight published tools that their test data never reached. With the fixes, the Flye path from reads to refined bins took 12.2 h instead of 51.0 h, with the same bins; on a 3.79 GB subset the two builds were within 11%. This report summarises the preprint: where the time went, how the issues arose and what to check.",
+  "status": "draft",
+  "published": null,
+  "updated": null,
+  "authors": [
+    {"name": "R. Eric Collins", "url": "https://cryomics.org/people.html", "affil": [1]}
+  ],
+  "affiliations": ["Cryomics Lab, University of Manitoba"],
+  "ai": {
+    "tools": ["Claude Fable 5.2"],
+    "role": "condensed the preprint into this report and drew the figures from its tables. For the work described, Claude (in Claude Code) wrote the patches, tests, benchmark scripts and upstream reports, and drafted the preprint, under the author's direction and review",
+    "reviewed_by": [],
+    "reviewed": null
+  },
+  "code": null,
+  "data": [
+    {"label": "Preprint (Zenodo)", "url": "https://doi.org/10.5281/zenodo.23899212"},
+    {"label": "Flye fork", "url": "https://github.com/rec3141/Flye/tree/15c9eb53"},
+    {"label": "metaMDBG fork", "url": "https://github.com/rec3141/metaMDBG/tree/eb769212"},
+    {"label": "LorBin fork", "url": "https://github.com/rec3141/LorBin/tree/907d423"},
+    {"label": "danaSeq pipeline", "url": "https://github.com/rec3141/danaSeq/tree/684da74"}
+  ],
+  "doi": null,
+  "thumbnail": "img/thumb.png",
+  "tags": ["metagenomics", "nanopore", "research software", "AI-assisted coding", "methods"],
+  "changelog": []
+}
