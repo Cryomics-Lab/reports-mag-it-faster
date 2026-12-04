@@ -13,8 +13,8 @@
   "ai": {
     "tools": ["Claude Fable 5.2"],
     "role": "condensed the preprint into this report and drew the figures from its tables. For the work described, Claude (in Claude Code) wrote the patches, tests, benchmark scripts and upstream reports, and drafted the preprint, under the author's direction and review",
-    "reviewed_by": [],
-    "reviewed": null
+    "reviewed_by": ["R. Eric Collins"],
+    "reviewed": "2026-12-04"
   },
   "code": "https://github.com/Cryomics-Lab/reports-mag-it-faster/tree/cf00b50",
   "data": [
